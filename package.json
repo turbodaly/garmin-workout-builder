@@ -1,0 +1,12 @@
+{
+  "name": "garmin-workout-builder",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Create custom workout files for Garmin watches",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@garmin/fitsdk": "^21.194.0"
+  }
+}

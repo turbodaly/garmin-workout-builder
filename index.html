@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Garmin Workout Builder</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        dark: {
+                            950: '#050508',
+                            900: '#0a0a0f',
+                            800: '#111118',
+                            700: '#18181f',
+                            600: '#1f1f28',
+                            500: '#2a2a35',
+                        },
+                        accent: {
+                            green: '#00ff87',
+                            cyan: '#00d4ff',
+                            purple: '#a855f7',
+                            orange: '#ff6b35',
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+        * {
+            font-family: 'Inter', system-ui, sans-serif;
+        }
+
+        body {
+            background: #050508;
+            background-image:
+                radial-gradient(ellipse 80% 50% at 50% -20%, rgba(0, 255, 135, 0.08), transparent),
+                radial-gradient(ellipse 60% 40% at 100% 100%, rgba(168, 85, 247, 0.05), transparent);
+            min-height: 100vh;
+        }
+
+        /* Noise texture overlay */
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+            opacity: 0.03;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .glass {
+            background: rgba(255, 255, 255, 0.02);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.04);
+        }
+
+        .glass-elevated {
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0.01) 100%);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        }
+
+        .card-hover {
+            transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .card-hover:hover {
+            transform: translateY(-2px);
+            border-color: rgba(0, 255, 135, 0.15);
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(0, 255, 135, 0.1);
+        }
+
+        .workout-card {
+            position: relative;
+            overflow: hidden;
+            transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .workout-card::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(135deg, transparent 0%, rgba(0, 255, 135, 0.02) 100%);
+            opacity: 0;
+            transition: opacity 0.4s ease;
+        }
+
+        .workout-card:hover::before {
+            opacity: 1;
+        }
+
+        .workout-card:hover {
+            transform: translateY(-4px);
+            border-color: rgba(0, 255, 135, 0.2);
+        }
+
+        .workout-card.selected {
+            border-color: rgba(0, 255, 135, 0.4);
+            box-shadow: 0 0 40px rgba(0, 255, 135, 0.1), inset 0 0 60px rgba(0, 255, 135, 0.02);
+        }
+
+        .workout-card.selected::before {
+            opacity: 1;
+            background: linear-gradient(135deg, rgba(0, 255, 135, 0.05) 0%, transparent 60%);
+        }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+
+        input[type="range"]::-webkit-slider-track {
+            height: 4px;
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 2px;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 18px;
+            height: 18px;
+            background: linear-gradient(135deg, #00ff87 0%, #00d4ff 100%);
+            border-radius: 50%;
+            margin-top: -7px;
+            box-shadow: 0 0 20px rgba(0, 255, 135, 0.4), 0 2px 8px rgba(0, 0, 0, 0.3);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.1);
+            box-shadow: 0 0 30px rgba(0, 255, 135, 0.5), 0 2px 12px rgba(0, 0, 0, 0.4);
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #00ff87 0%, #00d4ff 100%);
+            position: relative;
+            overflow: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .btn-primary::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(135deg, rgba(255,255,255,0.2) 0%, transparent 50%);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .btn-primary:hover::before {
+            opacity: 1;
+        }
+
+        .btn-primary:hover {
+            box-shadow: 0 8px 30px rgba(0, 255, 135, 0.3), 0 0 60px rgba(0, 212, 255, 0.2);
+            transform: translateY(-2px);
+        }
+
+        .btn-primary:active {
+            transform: translateY(0);
+        }
+
+        .status-pill {
+            position: relative;
+            overflow: hidden;
+        }
+
+        .status-pill::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent);
+            transform: translateX(-100%);
+            animation: shimmer 2s infinite;
+        }
+
+        @keyframes shimmer {
+            100% { transform: translateX(100%); }
+        }
+
+        .status-dot {
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; box-shadow: 0 0 0 0 currentColor; }
+            50% { opacity: 0.8; box-shadow: 0 0 0 4px transparent; }
+        }
+
+        .fade-in {
+            animation: fadeIn 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(16px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        select {
+            background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%2300ff87' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
+            background-position: right 0.75rem center;
+            background-repeat: no-repeat;
+            background-size: 1.25em 1.25em;
+        }
+
+        .text-gradient {
+            background: linear-gradient(135deg, #ffffff 0%, rgba(255,255,255,0.7) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .text-gradient-accent {
+            background: linear-gradient(135deg, #00ff87 0%, #00d4ff 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .zone-bar {
+            height: 3px;
+            border-radius: 2px;
+            background: linear-gradient(90deg,
+                #3b82f6 0%, #3b82f6 20%,
+                #22c55e 20%, #22c55e 40%,
+                #eab308 40%, #eab308 60%,
+                #f97316 60%, #f97316 80%,
+                #ef4444 80%, #ef4444 100%
+            );
+            opacity: 0.6;
+        }
+
+        .input-field {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            transition: all 0.2s ease;
+        }
+
+        .input-field:hover {
+            border-color: rgba(255, 255, 255, 0.1);
+        }
+
+        .input-field:focus {
+            border-color: rgba(0, 255, 135, 0.4);
+            box-shadow: 0 0 0 3px rgba(0, 255, 135, 0.1);
+            outline: none;
+        }
+
+        .stat-card {
+            background: linear-gradient(135deg, rgba(255,255,255,0.02) 0%, transparent 100%);
+            border: 1px solid rgba(255, 255, 255, 0.04);
+        }
+    </style>
+</head>
+<body class="text-white p-4 md:p-8 lg:p-12 relative">
+    <div class="max-w-5xl mx-auto relative z-10">
+        <!-- Header -->
+        <header class="mb-12">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                <div class="flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-accent-green/20 to-accent-cyan/20 flex items-center justify-center border border-accent-green/20">
+                        <svg class="w-6 h-6 text-accent-green" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="text-2xl md:text-3xl font-bold text-gradient tracking-tight">
+                            Workout Builder
+                        </h1>
+                        <p class="text-sm text-white/40 mt-0.5">Create custom workouts for your Garmin</p>
+                    </div>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <div id="stravaStatus" class="status-pill glass-elevated rounded-full px-4 py-2 flex items-center gap-2.5 cursor-pointer hover:border-orange-500/30 transition-all" onclick="connectStrava()">
+                        <div class="w-2 h-2 rounded-full bg-white/30"></div>
+                        <span class="text-sm text-white/60">Connect Strava</span>
+                    </div>
+                    <div id="garminStatus" class="status-pill glass-elevated rounded-full px-4 py-2 flex items-center gap-2.5">
+                        <div class="status-dot w-2 h-2 rounded-full bg-accent-green"></div>
+                        <span class="text-sm text-white/60">Garmin</span>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Strava Training Insights -->
+        <div id="stravaInsights" class="hidden mb-10 fade-in">
+            <div class="glass-elevated rounded-3xl p-6 md:p-8 border-orange-500/10">
+                <div class="flex items-center justify-between mb-8">
+                    <div class="flex items-center gap-4">
+                        <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-orange-500/20 to-red-500/20 flex items-center justify-center border border-orange-500/20">
+                            <svg class="w-6 h-6 text-orange-400" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M15.387 17.944l-2.089-4.116h-3.065L15.387 24l5.15-10.172h-3.066m-7.008-5.599l2.836 5.598h4.172L10.463 0l-7 13.828h4.169"/>
+                            </svg>
+                        </div>
+                        <div>
+                            <h2 class="text-lg font-semibold text-white">Training Insights</h2>
+                            <p class="text-sm text-white/40">Powered by Strava</p>
+                        </div>
+                    </div>
+                    <div id="trainingStatus" class="px-3 py-1.5 rounded-full text-xs font-semibold bg-accent-green/10 text-accent-green border border-accent-green/20">
+                        Balanced
+                    </div>
+                </div>
+
+                <!-- AI Recommendation -->
+                <div id="aiRecommendation" class="mb-8 p-5 rounded-2xl bg-gradient-to-r from-accent-green/5 via-accent-cyan/5 to-transparent border border-accent-green/10">
+                    <div class="flex items-start gap-4">
+                        <div class="w-10 h-10 rounded-xl bg-accent-green/10 flex items-center justify-center flex-shrink-0 border border-accent-green/20">
+                            <svg class="w-5 h-5 text-accent-green" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
+                            </svg>
+                        </div>
+                        <div>
+                            <div class="text-sm font-semibold text-accent-green mb-1">AI Recommendation</div>
+                            <p id="aiMessage" class="text-sm text-white/70 leading-relaxed">Loading your training data...</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Weekly Stats -->
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-8">
+                    <div class="stat-card rounded-2xl p-4 text-center">
+                        <div class="text-3xl font-bold text-white mb-1" id="thisWeekActivities">-</div>
+                        <div class="text-xs text-white/40 uppercase tracking-wider">This Week</div>
+                    </div>
+                    <div class="stat-card rounded-2xl p-4 text-center">
+                        <div class="text-3xl font-bold text-white mb-1" id="thisWeekDuration">-</div>
+                        <div class="text-xs text-white/40 uppercase tracking-wider">Minutes</div>
+                    </div>
+                    <div class="stat-card rounded-2xl p-4 text-center">
+                        <div class="text-3xl font-bold text-white mb-1" id="thisWeekDistance">-</div>
+                        <div class="text-xs text-white/40 uppercase tracking-wider">Kilometers</div>
+                    </div>
+                    <div class="stat-card rounded-2xl p-4 text-center">
+                        <div id="loadChange" class="text-3xl font-bold text-accent-green mb-1">-</div>
+                        <div class="text-xs text-white/40 uppercase tracking-wider">vs Last Week</div>
+                    </div>
+                </div>
+
+                <!-- Recent Activities -->
+                <div>
+                    <h3 class="text-xs font-semibold text-white/40 uppercase tracking-wider mb-4">Recent Activities</h3>
+                    <div id="recentActivities" class="space-y-2">
+                        <div class="text-white/30 text-sm">Loading...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- User Profile Card -->
+        <div class="glass-elevated rounded-3xl p-6 md:p-8 mb-10 card-hover">
+            <div class="flex items-center justify-between mb-6">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-accent-purple/10 flex items-center justify-center border border-accent-purple/20">
+                        <svg class="w-5 h-5 text-accent-purple" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+                        </svg>
+                    </div>
+                    <h2 class="text-lg font-semibold text-white">Your Profile</h2>
+                </div>
+                <button onclick="toggleProfile()" class="text-sm text-accent-green hover:text-accent-cyan transition-colors font-medium">Edit</button>
+            </div>
+
+            <div class="zone-bar mb-6"></div>
+
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div class="text-center">
+                    <div class="text-3xl font-bold text-gradient-accent font-mono" id="displayMaxHR">180</div>
+                    <div class="text-xs text-white/40 uppercase tracking-wider mt-1">Max HR</div>
+                </div>
+                <div class="text-center">
+                    <div class="text-3xl font-bold text-accent-purple font-mono" id="displayVO2">45</div>
+                    <div class="text-xs text-white/40 uppercase tracking-wider mt-1">VO2 Max</div>
+                </div>
+                <div class="text-center">
+                    <div class="text-3xl font-bold text-accent-cyan font-mono" id="displayZ2Low">108</div>
+                    <div class="text-xs text-white/40 uppercase tracking-wider mt-1">Z2 Low</div>
+                </div>
+                <div class="text-center">
+                    <div class="text-3xl font-bold text-accent-cyan font-mono" id="displayZ2High">126</div>
+                    <div class="text-xs text-white/40 uppercase tracking-wider mt-1">Z2 High</div>
+                </div>
+            </div>
+
+            <!-- Editable Profile -->
+            <div id="profileEdit" class="hidden mt-8 pt-8 border-t border-white/5">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm text-white/50 mb-2 font-medium">Max Heart Rate</label>
+                        <input type="number" id="maxHR" value="180"
+                            class="input-field w-full rounded-xl px-4 py-3 text-white font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-sm text-white/50 mb-2 font-medium">VO2 Max</label>
+                        <input type="number" id="vo2max" value="45"
+                            class="input-field w-full rounded-xl px-4 py-3 text-white font-mono">
+                    </div>
+                </div>
+                <button onclick="saveProfile()" class="mt-6 px-6 py-2.5 bg-accent-green/10 text-accent-green rounded-xl hover:bg-accent-green/20 transition-colors font-medium border border-accent-green/20">
+                    Save Changes
+                </button>
+            </div>
+        </div>
+
+        <!-- Workout Type Selection -->
+        <div class="mb-10">
+            <h2 class="text-xs font-semibold text-white/40 uppercase tracking-wider mb-6">Select Workout Type</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="workoutTypes">
+
+                <div class="workout-card glass-elevated rounded-2xl p-6 cursor-pointer border border-transparent" data-type="zone2" onclick="selectWorkout('zone2')">
+                    <div class="flex items-start justify-between mb-4">
+                        <div class="w-12 h-12 rounded-xl bg-green-500/10 flex items-center justify-center border border-green-500/20">
+                            <svg class="w-6 h-6 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                            </svg>
+                        </div>
+                    </div>
+                    <h3 class="font-semibold text-white text-lg mb-1">Zone 2 Endurance</h3>
+                    <p class="text-sm text-white/40 mb-4">Aerobic base building, fat burning</p>
+                    <div class="flex gap-2">
+                        <span class="text-xs px-3 py-1 rounded-full bg-green-500/10 text-green-400 border border-green-500/20">60-70% HR</span>
+                        <span class="text-xs px-3 py-1 rounded-full bg-white/5 text-white/40">30-60 min</span>
+                    </div>
+                </div>
+
+                <div class="workout-card glass-elevated rounded-2xl p-6 cursor-pointer border border-transparent" data-type="intervals" onclick="selectWorkout('intervals')">
+                    <div class="flex items-start justify-between mb-4">
+                        <div class="w-12 h-12 rounded-xl bg-red-500/10 flex items-center justify-center border border-red-500/20">
+                            <svg class="w-6 h-6 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657z"/>
+                            </svg>
+                        </div>
+                    </div>
+                    <h3 class="font-semibold text-white text-lg mb-1">Interval Training</h3>
+                    <p class="text-sm text-white/40 mb-4">High intensity repeats with recovery</p>
+                    <div class="flex gap-2">
+                        <span class="text-xs px-3 py-1 rounded-full bg-red-500/10 text-red-400 border border-red-500/20">80-95% HR</span>
+                        <span class="text-xs px-3 py-1 rounded-full bg-white/5 text-white/40">20-45 min</span>
+                    </div>
+                </div>
+
+                <div class="workout-card glass-elevated rounded-2xl p-6 cursor-pointer border border-transparent" data-type="tempo" onclick="selectWorkout('tempo')">
+                    <div class="flex items-start justify-between mb-4">
+                        <div class="w-12 h-12 rounded-xl bg-orange-500/10 flex items-center justify-center border border-orange-500/20">
+                            <svg class="w-6 h-6 text-orange-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/>
+                            </svg>
+                        </div>
+                    </div>
+                    <h3 class="font-semibold text-white text-lg mb-1">Tempo Run</h3>
+                    <p class="text-sm text-white/40 mb-4">Sustained threshold effort</p>
+                    <div class="flex gap-2">
+                        <span class="text-xs px-3 py-1 rounded-full bg-orange-500/10 text-orange-400 border border-orange-500/20">75-85% HR</span>
+                        <span class="text-xs px-3 py-1 rounded-full bg-white/5 text-white/40">20-40 min</span>
+                    </div>
+                </div>
+
+                <div class="workout-card glass-elevated rounded-2xl p-6 cursor-pointer border border-transparent" data-type="lsd" onclick="selectWorkout('lsd')">
+                    <div class="flex items-start justify-between mb-4">
+                        <div class="w-12 h-12 rounded-xl bg-blue-500/10 flex items-center justify-center border border-blue-500/20">
+                            <svg class="w-6 h-6 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                            </svg>
+                        </div>
+                    </div>
+                    <h3 class="font-semibold text-white text-lg mb-1">Long Slow Distance</h3>
+                    <p class="text-sm text-white/40 mb-4">Extended easy effort</p>
+                    <div class="flex gap-2">
+                        <span class="text-xs px-3 py-1 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20">55-65% HR</span>
+                        <span class="text-xs px-3 py-1 rounded-full bg-white/5 text-white/40">60-120 min</span>
+                    </div>
+                </div>
+
+                <div class="workout-card glass-elevated rounded-2xl p-6 cursor-pointer border border-transparent md:col-span-2" data-type="custom" onclick="selectWorkout('custom')">
+                    <div class="flex items-start justify-between mb-4">
+                        <div class="w-12 h-12 rounded-xl bg-purple-500/10 flex items-center justify-center border border-purple-500/20">
+                            <svg class="w-6 h-6 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/>
+                            </svg>
+                        </div>
+                    </div>
+                    <h3 class="font-semibold text-white text-lg mb-1">Custom Workout</h3>
+                    <p class="text-sm text-white/40">Build your own with custom zones and durations</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Workout Configuration -->
+        <div id="workoutConfig" class="hidden fade-in">
+            <div class="glass-elevated rounded-3xl p-6 md:p-8 mb-6">
+                <h2 class="text-xs font-semibold text-white/40 uppercase tracking-wider mb-8">Configure Workout</h2>
+
+                <!-- Activity Type -->
+                <div class="mb-8">
+                    <label class="block text-sm text-white/50 mb-3 font-medium">Activity Type</label>
+                    <select id="activityType" class="input-field w-full rounded-xl px-4 py-3.5 text-white appearance-none cursor-pointer">
+                        <option value="treadmill">Treadmill</option>
+                        <option value="outdoor_run">Outdoor Run</option>
+                        <option value="indoor_bike">Indoor Bike</option>
+                        <option value="outdoor_bike">Outdoor Bike</option>
+                    </select>
+                </div>
+
+                <!-- Duration -->
+                <div class="mb-8" id="durationSection">
+                    <label class="block text-sm text-white/50 mb-3 font-medium">Total Duration</label>
+                    <div class="flex items-center gap-6">
+                        <input type="range" id="duration" min="15" max="120" value="35" class="flex-1" oninput="updateDuration()">
+                        <div class="w-24 text-right">
+                            <span id="durationValue" class="text-4xl font-bold text-gradient-accent font-mono">35</span>
+                            <span class="text-white/40 text-sm ml-1">min</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Interval Config -->
+                <div id="intervalConfig" class="hidden space-y-8">
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm text-white/50 mb-3 font-medium">Work Interval</label>
+                            <select id="workInterval" class="input-field w-full rounded-xl px-4 py-3.5 text-white appearance-none cursor-pointer">
+                                <option value="1">1 minute</option>
+                                <option value="2">2 minutes</option>
+                                <option value="3">3 minutes</option>
+                                <option value="4" selected>4 minutes</option>
+                                <option value="5">5 minutes</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm text-white/50 mb-3 font-medium">Rest Interval</label>
+                            <select id="restInterval" class="input-field w-full rounded-xl px-4 py-3.5 text-white appearance-none cursor-pointer">
+                                <option value="1">1 minute</option>
+                                <option value="2">2 minutes</option>
+                                <option value="3" selected>3 minutes</option>
+                                <option value="4">4 minutes</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-white/50 mb-3 font-medium">Number of Repeats</label>
+                        <div class="flex items-center gap-6">
+                            <input type="range" id="repeats" min="2" max="10" value="4" class="flex-1" oninput="updateRepeats()">
+                            <div class="w-20 text-right">
+                                <span id="repeatsValue" class="text-4xl font-bold text-gradient-accent font-mono">4</span>
+                                <span class="text-white/40 text-sm ml-1">x</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Custom Zone Config -->
+                <div id="customConfig" class="hidden space-y-8">
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm text-white/50 mb-3 font-medium">Target Zone</label>
+                            <select id="targetZone" class="input-field w-full rounded-xl px-4 py-3.5 text-white appearance-none cursor-pointer" onchange="updateZoneDisplay()">
+                                <option value="1">Zone 1 (Recovery)</option>
+                                <option value="2" selected>Zone 2 (Aerobic)</option>
+                                <option value="3">Zone 3 (Tempo)</option>
+                                <option value="4">Zone 4 (Threshold)</option>
+                                <option value="5">Zone 5 (VO2max)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm text-white/50 mb-3 font-medium">HR Range</label>
+                            <div id="zoneRange" class="input-field rounded-xl px-4 py-3.5 text-accent-green font-mono font-semibold">
+                                122-142 bpm
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Workout Name -->
+                <div class="mt-8">
+                    <label class="block text-sm text-white/50 mb-3 font-medium">Workout Name</label>
+                    <input type="text" id="workoutName" placeholder="Auto-generated if left empty"
+                        class="input-field w-full rounded-xl px-4 py-3.5 text-white placeholder-white/20">
+                </div>
+            </div>
+
+            <!-- Workout Preview -->
+            <div class="glass-elevated rounded-3xl p-6 md:p-8 mb-6">
+                <h2 class="text-xs font-semibold text-white/40 uppercase tracking-wider mb-6">Workout Preview</h2>
+                <div id="workoutPreview" class="space-y-2">
+                    <!-- Filled dynamically -->
+                </div>
+            </div>
+
+            <!-- Generate Button -->
+            <button onclick="generateWorkout()" id="generateBtn" class="btn-primary w-full py-4 rounded-2xl text-dark-900 font-semibold text-lg">
+                Generate & Send to Garmin
+            </button>
+        </div>
+
+        <!-- Success Message -->
+        <div id="successMessage" class="hidden fade-in">
+            <div class="glass-elevated rounded-3xl p-10 text-center">
+                <div class="w-20 h-20 rounded-full bg-accent-green/10 flex items-center justify-center mx-auto mb-8 border border-accent-green/20">
+                    <svg class="w-10 h-10 text-accent-green" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                    </svg>
+                </div>
+                <h2 class="text-2xl font-bold text-white mb-3">Workout Created!</h2>
+                <p class="text-white/50 mb-8" id="successDetails">Your workout has been saved to your Garmin device.</p>
+                <button onclick="resetForm()" class="px-8 py-3 glass-elevated rounded-xl text-white hover:bg-white/5 transition-colors font-medium">
+                    Create Another
+                </button>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <footer class="mt-16 text-center">
+            <p class="text-white/20 text-sm">Safely eject your Garmin after creating workouts</p>
+        </footer>
+    </div>
+
+    <script>
+        // State
+        let selectedWorkout = null;
+        let userProfile = { maxHR: 180, vo2max: 45 };
+
+        // Load saved profile
+        const savedProfile = localStorage.getItem('garminProfile');
+        if (savedProfile) {
+            userProfile = JSON.parse(savedProfile);
+            document.getElementById('maxHR').value = userProfile.maxHR;
+            document.getElementById('vo2max').value = userProfile.vo2max;
+            updateProfileDisplay();
+        }
+
+        function getZones(maxHR) {
+            return {
+                1: { low: Math.round(maxHR * 0.50), high: Math.round(maxHR * 0.60), name: 'Recovery' },
+                2: { low: Math.round(maxHR * 0.60), high: Math.round(maxHR * 0.70), name: 'Aerobic' },
+                3: { low: Math.round(maxHR * 0.70), high: Math.round(maxHR * 0.80), name: 'Tempo' },
+                4: { low: Math.round(maxHR * 0.80), high: Math.round(maxHR * 0.90), name: 'Threshold' },
+                5: { low: Math.round(maxHR * 0.90), high: maxHR, name: 'VO2max' }
+            };
+        }
+
+        function updateProfileDisplay() {
+            const zones = getZones(userProfile.maxHR);
+            document.getElementById('displayMaxHR').textContent = userProfile.maxHR;
+            document.getElementById('displayVO2').textContent = userProfile.vo2max;
+            document.getElementById('displayZ2Low').textContent = zones[2].low;
+            document.getElementById('displayZ2High').textContent = zones[2].high;
+        }
+
+        function toggleProfile() {
+            document.getElementById('profileEdit').classList.toggle('hidden');
+        }
+
+        function saveProfile() {
+            userProfile.maxHR = parseInt(document.getElementById('maxHR').value);
+            userProfile.vo2max = parseInt(document.getElementById('vo2max').value);
+            localStorage.setItem('garminProfile', JSON.stringify(userProfile));
+            updateProfileDisplay();
+            toggleProfile();
+            if (selectedWorkout) updatePreview();
+        }
+
+        function selectWorkout(type) {
+            selectedWorkout = type;
+            document.querySelectorAll('.workout-card').forEach(card => card.classList.remove('selected'));
+            document.querySelector(`[data-type="${type}"]`).classList.add('selected');
+            document.getElementById('workoutConfig').classList.remove('hidden');
+            document.getElementById('successMessage').classList.add('hidden');
+            document.getElementById('intervalConfig').classList.toggle('hidden', type !== 'intervals');
+            document.getElementById('customConfig').classList.toggle('hidden', type !== 'custom');
+            const defaults = { zone2: 35, intervals: 30, tempo: 25, lsd: 75, custom: 30 };
+            document.getElementById('duration').value = defaults[type];
+            updateDuration();
+            updatePreview();
+            document.getElementById('workoutConfig').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function updateDuration() {
+            document.getElementById('durationValue').textContent = document.getElementById('duration').value;
+            updatePreview();
+        }
+
+        function updateRepeats() {
+            document.getElementById('repeatsValue').textContent = document.getElementById('repeats').value;
+            updatePreview();
+        }
+
+        function updateZoneDisplay() {
+            const zone = parseInt(document.getElementById('targetZone').value);
+            const zones = getZones(userProfile.maxHR);
+            document.getElementById('zoneRange').textContent = `${zones[zone].low}-${zones[zone].high} bpm`;
+            updatePreview();
+        }
+
+        function updatePreview() {
+            const preview = document.getElementById('workoutPreview');
+            const zones = getZones(userProfile.maxHR);
+            const duration = parseInt(document.getElementById('duration').value);
+            let steps = [];
+
+            switch (selectedWorkout) {
+                case 'zone2':
+                    steps = [
+                        { name: 'Warmup', duration: 5, zone: null, color: 'amber' },
+                        { name: 'Zone 2', duration: duration - 10, zone: 2, color: 'green' },
+                        { name: 'Cooldown', duration: 5, zone: null, color: 'sky' }
+                    ];
+                    break;
+                case 'intervals':
+                    const workInt = parseInt(document.getElementById('workInterval').value);
+                    const restInt = parseInt(document.getElementById('restInterval').value);
+                    const reps = parseInt(document.getElementById('repeats').value);
+                    steps = [{ name: 'Warmup', duration: 5, zone: null, color: 'amber' }];
+                    for (let i = 0; i < reps; i++) {
+                        steps.push({ name: `Hard #${i+1}`, duration: workInt, zone: 4, color: 'red' });
+                        if (i < reps - 1) steps.push({ name: 'Recovery', duration: restInt, zone: 1, color: 'slate' });
+                    }
+                    steps.push({ name: 'Cooldown', duration: 5, zone: null, color: 'sky' });
+                    break;
+                case 'tempo':
+                    const tempoTime = Math.max(duration - 15, 10);
+                    steps = [
+                        { name: 'Warmup', duration: 10, zone: null, color: 'amber' },
+                        { name: 'Tempo', duration: tempoTime, zone: 3, color: 'orange' },
+                        { name: 'Cooldown', duration: 5, zone: null, color: 'sky' }
+                    ];
+                    break;
+                case 'lsd':
+                    steps = [
+                        { name: 'Warmup', duration: 5, zone: null, color: 'amber' },
+                        { name: 'Easy Run', duration: duration - 10, zone: 1, color: 'sky' },
+                        { name: 'Cooldown', duration: 5, zone: null, color: 'sky' }
+                    ];
+                    break;
+                case 'custom':
+                    const targetZone = parseInt(document.getElementById('targetZone').value);
+                    const colors = { 1: 'sky', 2: 'green', 3: 'orange', 4: 'red', 5: 'purple' };
+                    steps = [
+                        { name: 'Warmup', duration: 5, zone: null, color: 'amber' },
+                        { name: `Zone ${targetZone}`, duration: duration - 10, zone: targetZone, color: colors[targetZone] },
+                        { name: 'Cooldown', duration: 5, zone: null, color: 'sky' }
+                    ];
+                    break;
+            }
+
+            const colorClasses = {
+                amber: 'bg-amber-500/10 border-amber-500/20 text-amber-400',
+                green: 'bg-green-500/10 border-green-500/20 text-green-400',
+                red: 'bg-red-500/10 border-red-500/20 text-red-400',
+                orange: 'bg-orange-500/10 border-orange-500/20 text-orange-400',
+                sky: 'bg-sky-500/10 border-sky-500/20 text-sky-400',
+                purple: 'bg-purple-500/10 border-purple-500/20 text-purple-400',
+                slate: 'bg-slate-500/10 border-slate-500/20 text-slate-400'
+            };
+
+            preview.innerHTML = steps.map(step => {
+                const hrText = step.zone ? `${zones[step.zone].low}-${zones[step.zone].high} bpm` : 'Easy pace';
+                return `
+                    <div class="flex items-center gap-4 p-4 rounded-xl border ${colorClasses[step.color]} transition-all hover:scale-[1.01]">
+                        <div class="w-16 text-center font-mono font-bold text-lg">${step.duration}m</div>
+                        <div class="flex-1">
+                            <div class="font-semibold">${step.name}</div>
+                            <div class="text-xs opacity-60">${hrText}</div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function generateWorkout() {
+            const btn = document.getElementById('generateBtn');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="animate-pulse">Generating...</span>';
+
+            const duration = parseInt(document.getElementById('duration').value);
+            let workoutData = {
+                type: selectedWorkout,
+                activity: document.getElementById('activityType').value,
+                maxHR: userProfile.maxHR,
+                duration: duration,
+                name: document.getElementById('workoutName').value
+            };
+
+            if (selectedWorkout === 'intervals') {
+                workoutData.workInterval = parseInt(document.getElementById('workInterval').value);
+                workoutData.restInterval = parseInt(document.getElementById('restInterval').value);
+                workoutData.repeats = parseInt(document.getElementById('repeats').value);
+            }
+            if (selectedWorkout === 'custom') {
+                workoutData.targetZone = parseInt(document.getElementById('targetZone').value);
+            }
+
+            try {
+                const response = await fetch('/api/generate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(workoutData)
+                });
+                const result = await response.json();
+                if (result.success) {
+                    document.getElementById('workoutConfig').classList.add('hidden');
+                    document.getElementById('successMessage').classList.remove('hidden');
+                    document.getElementById('successDetails').textContent = `"${result.filename}" has been saved to your Garmin device.`;
+                } else {
+                    alert('Error: ' + result.error);
+                }
+            } catch (err) {
+                alert('Failed to generate workout. Make sure the server is running.');
+            }
+            btn.disabled = false;
+            btn.innerHTML = 'Generate & Send to Garmin';
+        }
+
+        function resetForm() {
+            selectedWorkout = null;
+            document.querySelectorAll('.workout-card').forEach(card => card.classList.remove('selected'));
+            document.getElementById('workoutConfig').classList.add('hidden');
+            document.getElementById('successMessage').classList.add('hidden');
+            document.getElementById('workoutName').value = '';
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // Status checking
+        let stravaConnected = false;
+
+        async function checkStatus() {
+            try {
+                const response = await fetch('/api/status');
+                const data = await response.json();
+
+                const garminEl = document.getElementById('garminStatus');
+                garminEl.innerHTML = data.garminConnected
+                    ? '<div class="status-dot w-2 h-2 rounded-full bg-accent-green"></div><span class="text-sm text-white/60">Garmin</span>'
+                    : '<div class="w-2 h-2 rounded-full bg-red-400"></div><span class="text-sm text-white/40">No Garmin</span>';
+
+                const stravaEl = document.getElementById('stravaStatus');
+                if (data.stravaConnected && !stravaConnected) {
+                    stravaConnected = true;
+                    stravaEl.innerHTML = '<div class="status-dot w-2 h-2 rounded-full bg-orange-400"></div><span class="text-sm text-white/60">Strava</span>';
+                    stravaEl.onclick = null;
+                    stravaEl.classList.remove('cursor-pointer');
+                    loadStravaData();
+                } else if (!data.stravaConnected) {
+                    stravaEl.innerHTML = '<div class="w-2 h-2 rounded-full bg-white/20"></div><span class="text-sm text-white/40">Connect Strava</span>';
+                }
+            } catch (err) {}
+        }
+
+        function connectStrava() { window.location.href = '/api/strava/auth'; }
+
+        async function loadStravaData() {
+            try {
+                const response = await fetch('/api/strava/activities');
+                const data = await response.json();
+                if (data.error) return;
+
+                document.getElementById('stravaInsights').classList.remove('hidden');
+                document.getElementById('thisWeekActivities').textContent = data.thisWeek.activities;
+                document.getElementById('thisWeekDuration').textContent = data.thisWeek.duration;
+                document.getElementById('thisWeekDistance').textContent = data.thisWeek.distance;
+
+                const loadEl = document.getElementById('loadChange');
+                const change = data.loadChange;
+                loadEl.textContent = (change >= 0 ? '+' : '') + change + '%';
+                loadEl.className = 'text-3xl font-bold font-mono mb-1 ' + (change > 20 ? 'text-red-400' : change < -10 ? 'text-amber-400' : 'text-accent-green');
+
+                const statusEl = document.getElementById('trainingStatus');
+                const statusConfig = {
+                    high_load: { bg: 'bg-red-500/10', text: 'text-red-400', border: 'border-red-500/20', label: 'High Load' },
+                    low_load: { bg: 'bg-amber-500/10', text: 'text-amber-400', border: 'border-amber-500/20', label: 'Low Load' },
+                    rested: { bg: 'bg-sky-500/10', text: 'text-sky-400', border: 'border-sky-500/20', label: 'Well Rested' },
+                    recent: { bg: 'bg-purple-500/10', text: 'text-purple-400', border: 'border-purple-500/20', label: 'Recent Activity' },
+                    balanced: { bg: 'bg-accent-green/10', text: 'text-accent-green', border: 'border-accent-green/20', label: 'Balanced' }
+                };
+                const s = statusConfig[data.status] || statusConfig.balanced;
+                statusEl.className = `px-3 py-1.5 rounded-full text-xs font-semibold ${s.bg} ${s.text} border ${s.border}`;
+                statusEl.textContent = s.label;
+
+                document.getElementById('aiMessage').textContent = data.message;
+
+                if (data.suggestion) {
+                    const card = document.querySelector(`[data-type="${data.suggestion}"]`);
+                    if (card && !card.querySelector('.recommended-badge')) {
+                        const badge = document.createElement('div');
+                        badge.className = 'recommended-badge absolute -top-2 -right-2 px-2.5 py-1 rounded-full bg-gradient-to-r from-accent-green to-accent-cyan text-dark-900 text-xs font-bold shadow-lg';
+                        badge.textContent = 'Recommended';
+                        card.appendChild(badge);
+                    }
+                }
+
+                const activitiesEl = document.getElementById('recentActivities');
+                activitiesEl.innerHTML = data.recentActivities.map(a => {
+                    const date = new Date(a.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+                    return `
+                        <div class="flex items-center justify-between p-3 rounded-xl bg-white/[0.02] border border-white/[0.04] hover:bg-white/[0.04] transition-colors">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-xl bg-orange-500/10 flex items-center justify-center border border-orange-500/20">
+                                    <span class="text-sm">${a.type === 'Run' ? '🏃' : a.type === 'Ride' ? '🚴' : '💪'}</span>
+                                </div>
+                                <div>
+                                    <div class="text-sm font-medium text-white">${a.name}</div>
+                                    <div class="text-xs text-white/30">${date}</div>
+                                </div>
+                            </div>
+                            <div class="text-right">
+                                <div class="text-sm font-mono text-white">${a.distance} km</div>
+                                <div class="text-xs text-white/30">${a.duration} min${a.avgHR ? ' • ' + a.avgHR + ' bpm' : ''}</div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            } catch (err) {}
+        }
+
+        if (window.location.search.includes('strava=connected')) {
+            window.history.replaceState({}, '', '/');
+        }
+
+        checkStatus();
+        setInterval(checkStatus, 5000);
+    </script>
+</body>
+</html>
